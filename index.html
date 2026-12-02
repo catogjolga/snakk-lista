@@ -1,0 +1,508 @@
+<!DOCTYPE html>
+<html lang="no">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#1f6feb">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<title>Snakk-lista</title>
+<link rel="manifest" href="manifest.json">
+<link rel="icon" href="ikon.svg">
+<link rel="apple-touch-icon" href="ikon.svg">
+<style>
+  :root { --blaa:#1f6feb; --bg:#f5f6f8; --kort:#fff; --tekst:#1c1e21; --graa:#6b7280; --rod:#d93025; --gronn:#188038; }
+  @media (prefers-color-scheme: dark) { :root { --bg:#111317; --kort:#1c1f26; --tekst:#e8eaed; --graa:#9aa0a6; } }
+  * { box-sizing:border-box; }
+  body { margin:0; font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif; background:var(--bg); color:var(--tekst); }
+  main { max-width:560px; margin:0 auto; padding:16px 16px 120px; }
+  header { display:flex; align-items:center; justify-content:space-between; }
+  h1 { font-size:1.5rem; margin:8px 0; }
+  .kort { background:var(--kort); border-radius:14px; padding:16px; margin:14px 0; box-shadow:0 1px 3px rgba(0,0,0,.08); }
+  button { font:inherit; border:0; border-radius:10px; padding:10px 14px; cursor:pointer; background:var(--blaa); color:#fff; }
+  button.lys { background:transparent; color:var(--blaa); border:1px solid currentColor; }
+  button.ikon { background:transparent; color:var(--graa); padding:6px 8px; font-size:1.2rem; }
+  #mik { width:96px; height:96px; border-radius:50%; font-size:2.6rem; display:block; margin:6px auto; box-shadow:0 4px 14px rgba(31,111,235,.4); }
+  #mik.lytter { background:var(--rod); animation:puls 1.2s infinite; }
+  @keyframes puls { 50% { transform:scale(1.07); } }
+  #status { text-align:center; color:var(--graa); min-height:1.4em; margin:6px 0; }
+  #hoert { text-align:center; font-style:italic; min-height:1.4em; }
+  .skriv { display:flex; gap:8px; margin-top:10px; }
+  input, select { font:inherit; padding:10px; border-radius:10px; border:1px solid #c7ccd4; background:var(--kort); color:var(--tekst); width:100%; }
+  ul { list-style:none; padding:0; margin:0; }
+  li { display:flex; align-items:center; gap:10px; padding:10px 2px; border-bottom:1px solid rgba(128,128,128,.15); }
+  li input[type=checkbox] { width:24px; height:24px; flex:none; accent-color:var(--gronn); }
+  li span { flex:1; word-break:break-word; }
+  li.ferdig span { text-decoration:line-through; color:var(--graa); }
+  .tom { color:var(--graa); text-align:center; padding:12px; }
+  .rad { display:grid; grid-template-columns:1fr 1fr; gap:8px; margin:8px 0; }
+  label { font-size:.85rem; color:var(--graa); display:block; }
+  .knapper { display:flex; gap:8px; flex-wrap:wrap; margin-top:12px; }
+  .melding { padding:10px 12px; border-radius:10px; margin:10px 0; }
+  .ok { background:rgba(24,128,56,.12); color:var(--gronn); }
+  .feil { background:rgba(217,48,37,.12); color:var(--rod); }
+  details summary { cursor:pointer; font-weight:600; }
+  .liten { font-size:.85rem; color:var(--graa); }
+  code { background:rgba(128,128,128,.15); padding:1px 5px; border-radius:5px; }
+  [hidden] { display:none !important; }
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <h1>🎙️ Snakk-lista</h1>
+    <button class="ikon" id="aapneOppsett" title="Innstillinger">⚙️</button>
+  </header>
+
+  <div class="kort">
+    <button id="mik" aria-label="Trykk og snakk">🎤</button>
+    <div id="status">Trykk på mikrofonen og snakk</div>
+    <div id="hoert"></div>
+    <form class="skriv" id="skrivSkjema">
+      <input id="skrivFelt" placeholder="…eller skriv her" autocomplete="off">
+      <button type="submit" style="white-space:nowrap">Legg til</button>
+    </form>
+  </div>
+
+  <!-- Forhåndsvisning av kalenderavtale/påminnelse -->
+  <div class="kort" id="forslag" hidden>
+    <strong id="forslagType">Ny avtale</strong>
+    <div style="margin-top:8px"><label>Hva</label><input id="fTittel"></div>
+    <div class="rad">
+      <div><label>Dato</label><input type="date" id="fDato"></div>
+      <div><label>Klokkeslett (tomt = hele dagen)</label><input type="time" id="fTid"></div>
+    </div>
+    <div class="rad">
+      <div><label>Varighet</label>
+        <select id="fVarighet"><option value="15">15 min</option><option value="30">30 min</option><option value="60">1 time</option><option value="90">1,5 time</option><option value="120">2 timer</option><option value="180">3 timer</option><option value="240">4 timer</option></select></div>
+      <div><label>Påminnelse</label>
+        <select id="fVarsel"><option value="">Kalenderens standard</option><option value="0">Når det starter</option><option value="5">5 min før</option><option value="10">10 min før</option><option value="15">15 min før</option><option value="30">30 min før</option><option value="60">1 time før</option><option value="120">2 timer før</option><option value="1440">1 dag før</option><option value="2880">2 dager før</option><option value="10080">1 uke før</option></select></div>
+    </div>
+    <div class="knapper">
+      <button id="lagreKalender">📅 Legg i Google Kalender</button>
+      <button class="lys" id="ogsaaListe">+ Bare på lista</button>
+      <button class="lys" id="avbryt">Avbryt</button>
+    </div>
+    <div id="kalMelding"></div>
+  </div>
+
+  <div class="kort">
+    <div style="display:flex;justify-content:space-between;align-items:center">
+      <strong>Gjøremål</strong>
+      <button class="lys" id="fjernFerdige" style="padding:6px 10px;font-size:.85rem">Fjern fullførte</button>
+    </div>
+    <ul id="liste"></ul>
+  </div>
+
+  <div class="kort">
+    <details>
+      <summary>💡 Hva kan jeg si?</summary>
+      <p><b>Gjøremål</b> (havner på lista):</p>
+      <ul class="liten" style="list-style:disc;padding-left:20px">
+        <li style="display:list-item;border:0;padding:2px">«Kjøpe melk»</li>
+        <li style="display:list-item;border:0;padding:2px">«Vaske bilen og så ringe mamma» (blir to gjøremål)</li>
+      </ul>
+      <p><b>Kalender</b> (si «kalender», «avtale» eller «møte»):</p>
+      <ul class="liten" style="list-style:disc;padding-left:20px">
+        <li style="display:list-item;border:0;padding:2px">«Legg i kalenderen tannlege i morgen kl 10»</li>
+        <li style="display:list-item;border:0;padding:2px">«Møte med Per neste fredag halv tre i to timer»</li>
+        <li style="display:list-item;border:0;padding:2px">«Avtale frisør 3. januar kl 14 med påminnelse en time før»</li>
+      </ul>
+      <p><b>Påminnelser</b> (si «minn meg på» eller «påminnelse»):</p>
+      <ul class="liten" style="list-style:disc;padding-left:20px">
+        <li style="display:list-item;border:0;padding:2px">«Minn meg på å ringe banken i morgen klokka ni»</li>
+        <li style="display:list-item;border:0;padding:2px">«Påminnelse om å betale regningen den 15. desember»</li>
+      </ul>
+      <p class="liten">Datoer den forstår: i dag, i morgen, i overmorgen, på fredag, neste mandag, om 3 dager, om en uke, 3. januar, 12/1. Klokkeslett: kl 10, 14:30, halv tre, kvart over ti, i kveld kl 8.</p>
+    </details>
+  </div>
+
+  <!-- Innstillinger -->
+  <div class="kort" id="oppsett" hidden>
+    <strong>⚙️ Koble til Google Kalender</strong>
+    <p class="liten">Uten tilkobling åpner «Legg i Google Kalender» en ferdig utfylt avtale i Google Kalender, og du trykker «Lagre» selv. Med tilkobling lagres avtalen og påminnelsen direkte. Da trenger du en «Client ID» fra Google (se bruksanvisningen).</p>
+    <label>Google Client ID</label>
+    <input id="clientId" placeholder="xxxxxxxx.apps.googleusercontent.com">
+    <div class="knapper">
+      <button id="lagreClientId">Lagre og koble til</button>
+      <button class="lys" id="koblefra">Koble fra</button>
+    </div>
+    <div id="googleStatus" class="liten" style="margin-top:8px"></div>
+  </div>
+</main>
+<script>
+// ===== Norsk tolk: gjør om det du sier til gjøremål eller kalenderavtale =====
+const Tolk = (() => {
+  const TALL = {
+    'null':0,'en':1,'ett':1,'ei':1,'én':1,'to':2,'tre':3,'fire':4,'fem':5,'seks':6,'sju':7,'syv':7,
+    'åtte':8,'ni':9,'ti':10,'elleve':11,'tolv':12,'tretten':13,'fjorten':14,'femten':15,
+    'seksten':16,'sytten':17,'atten':18,'nitten':19,'tjue':20,'tyve':20,'tjueen':21,'tjueto':22,
+    'tjuetre':23,'tjuefire':24,'tjuefem':25,'tjueseks':26,'tjuesju':27,'tjueåtte':28,'tjueni':29,
+    'tretti':30,'tretti en':31,'trettien':31,'førti':40,'førtifem':45,'førti fem':45
+  };
+  const ORDENS = {
+    'første':1,'andre':2,'tredje':3,'fjerde':4,'femte':5,'sjette':6,'sjuende':7,'syvende':7,
+    'åttende':8,'niende':9,'tiende':10,'ellevte':11,'tolvte':12,'trettende':13,'fjortende':14,
+    'femtende':15,'sekstende':16,'syttende':17,'attende':18,'nittende':19,'tjuende':20,'tyvende':20,
+    'tjueførste':21,'tjueandre':22,'tjuetredje':23,'tjuefjerde':24,'tjuefemte':25,'tjuesjette':26,
+    'tjuesjuende':27,'tjueåttende':28,'tjueniende':29,'trettiende':30,'trettiførste':31
+  };
+  const DAGER = ['søndag','mandag','tirsdag','onsdag','torsdag','fredag','lørdag'];
+  const MND = ['januar','februar','mars','april','mai','juni','juli','august','september','oktober','november','desember'];
+  const MND_KORT = {jan:0,feb:1,mar:2,apr:3,jun:5,jul:6,aug:7,sep:8,sept:8,okt:9,nov:10,des:11};
+
+  const tallOrd = Object.keys(TALL).sort((a,b)=>b.length-a.length).join('|');
+  const NUM = `(\\d{1,2}|${tallOrd})`;
+  const tilTall = s => { s = (s||'').trim(); return /^\d+$/.test(s) ? parseInt(s,10) : TALL[s]; };
+
+  function tolk(tekst, naa = new Date()) {
+    let t = ' ' + tekst.toLowerCase().replace(/[.,!?]+(\s|$)/g, ' ').replace(/\s+/g, ' ') + ' ';
+    const original = tekst.trim();
+
+    // --- Hva slags beskjed er det? ---
+    const erPaaminnelse = /(minn meg|påminn|husk meg|varsle meg|varsel)/.test(t);
+    const erKalender = erPaaminnelse || /(kalender|avtale|møte|time hos|booke|book )/.test(t);
+
+    if (!erKalender) {
+      // Vanlig gjøremål. Del opp "melk og brød og så ringe mamma" på "og så" / "deretter".
+      const deler = original.split(/\s*(?:,|;|\s+og så\s+|\s+deretter\s+|\s+og dessuten\s+)\s*/i)
+        .map(rensGjoremaal).filter(Boolean);
+      return { type: 'gjøremål', gjoremaal: deler.length ? deler : [original] };
+    }
+
+    // --- Påminnelse før: "påminnelse 30 minutter før", "varsle meg en time før", "dagen før" ---
+    let varselMin = null;
+    t = t.replace(new RegExp(` (?:med )?(?:påminnelse|varsel|varsle meg|minn meg på det)? ?${NUM} (minutt|minutter|min|time|timer|dag|dager) (?:i )?forveien | (?:med )?(?:påminnelse|varsel|varsle meg|minn meg på det)? ?${NUM} (minutt|minutter|min|time|timer|dag|dager) før `), (m, a, ea, b, eb) => {
+      const n = tilTall(a || b), enh = ea || eb;
+      varselMin = enh.startsWith('min') ? n : enh.startsWith('time') ? n*60 : n*1440;
+      return ' ';
+    });
+    t = t.replace(/ (?:med )?(?:påminnelse|varsel)? ?(?:en |ei )?(halvtime|halv time) før /, () => { varselMin = 30; return ' '; });
+    t = t.replace(/ (?:med )?(?:påminnelse|varsel)? ?(?:kvelden|dagen) før /, () => { varselMin = 1440; return ' '; });
+
+    // --- Dato ---
+    let dato = null;
+    const idag = new Date(naa.getFullYear(), naa.getMonth(), naa.getDate());
+    const pluss = n => { const d = new Date(idag); d.setDate(d.getDate()+n); return d; };
+    const fjern = re => { let funn = null; t = t.replace(re, (...a) => { funn = a; return ' '; }); return funn; };
+    let m;
+
+    if ((m = fjern(/ (?:i )?overimorgen | i overmorgen | overmorgen /))) dato = pluss(2);
+    else if ((m = fjern(/ i ?morgen(?:tidlig)? /))) dato = pluss(1);
+    else if ((m = fjern(/ i ?dag | i kveld | i ettermiddag | i formiddag /))) {
+      dato = pluss(0);
+      if (/kveld/.test(m[0])) t += ' __kveld ';
+      if (/ettermiddag/.test(m[0])) t += ' __ettermiddag ';
+    }
+    else if ((m = fjern(new RegExp(` om ${NUM} (dag|dager|uke|uker) `)))) {
+      const n = tilTall(m[1]); dato = pluss(m[2].startsWith('uke') ? n*7 : n);
+    }
+    else if ((m = fjern(/ om en uke | neste uke /))) dato = pluss(7);
+
+    if (!dato) {
+      // "3. desember", "den tredje desember", "3 des", "3/12"
+      const mndRe = `(${MND.join('|')}|${Object.keys(MND_KORT).join('|')})`;
+      const dagRe = `(\\d{1,2}|${Object.keys(ORDENS).sort((a,b)=>b.length-a.length).join('|')})`;
+      if ((m = fjern(new RegExp(` (?:den |på )?${dagRe} ${mndRe}(?: (\\d{4}))? `)))) {
+        const dag = /^\d+$/.test(m[1]) ? +m[1] : ORDENS[m[1]];
+        const mnd = MND.indexOf(m[2]) >= 0 ? MND.indexOf(m[2]) : MND_KORT[m[2]];
+        dato = lagDato(dag, mnd, m[3], idag);
+      } else if ((m = fjern(/ (?:den |på )?(\d{1,2})[\/.](\d{1,2})(?:[\/.](\d{2,4}))? /))) {
+        dato = lagDato(+m[1], +m[2]-1, m[3], idag);
+      }
+    }
+    if (!dato) {
+      // "på fredag", "neste fredag", "fredag", "førstkommende fredag"
+      const re = new RegExp(` (?:på |nå på |til )?(neste |førstkommende |kommende )?(${DAGER.join('|')})(?:en)? `);
+      if ((m = fjern(re))) {
+        const maal = DAGER.indexOf(m[2]);
+        let diff = (maal - idag.getDay() + 7) % 7;
+        if (diff === 0) diff = 7; // "fredag" når det er fredag = neste fredag
+        if (m[1] && m[1].trim() === 'neste' && diff < 2) diff += 7; // "neste fredag" på torsdag = uka etter
+        dato = pluss(diff);
+      }
+    }
+
+    // --- Klokkeslett ---
+    let time = null, minutt = 0;
+    const kl = '(?:kl|klokka|klokken|kloka|ved|fra)\\.? ?';
+    if ((m = fjern(new RegExp(` (?:${kl})?halv ${NUM} `)))) { time = tilTall(m[1]) - 1; minutt = 30; }
+    else if ((m = fjern(new RegExp(` (?:${kl})?kvart over ${NUM} `)))) { time = tilTall(m[1]); minutt = 15; }
+    else if ((m = fjern(new RegExp(` (?:${kl})?kvart på ${NUM} `)))) { time = tilTall(m[1]) - 1; minutt = 45; }
+    else if ((m = fjern(new RegExp(` (?:${kl})?${NUM} (over|på) (halv )?${NUM} `)))) {
+      const n = tilTall(m[1]), h = tilTall(m[4]);
+      if (m[3]) { time = h - 1; minutt = m[2] === 'over' ? 30 + n : 30 - n; }
+      else { time = m[2] === 'over' ? h : h - 1; minutt = m[2] === 'over' ? n : 60 - n; }
+    }
+    else if ((m = fjern(new RegExp(` ${kl}(\\d{1,2})(?:[:.](\\d{2})| (\\d{2}))? `)))) { time = +m[1]; minutt = +(m[2]||m[3]||0); }
+    else if ((m = fjern(new RegExp(` ${kl}${NUM}(?: (\\d{2}|${tallOrd}))? `)))) { time = tilTall(m[1]); minutt = tilTall(m[2]) || 0; }
+    else if ((m = fjern(/ (\d{1,2})[:.](\d{2}) /))) { time = +m[1]; minutt = +m[2]; }
+
+    if (time !== null) {
+      if (/__kveld|om kvelden|på kvelden|ettermiddag|__ettermiddag/.test(t) && time < 12) time += 12;
+      else if (time >= 1 && time <= 6 && !/om morgenen|tidlig/.test(t)) time += 12; // "kl 3" = 15:00
+      if (time === 24) time = 0;
+    }
+    t = t.replace(/ __kveld | __ettermiddag | om (morgenen|kvelden|ettermiddagen) | på (morgenen|kvelden|ettermiddagen) /g, ' ');
+
+    // --- Varighet: "i to timer", "i 45 minutter" ---
+    let varighetMin = 60;
+    if ((m = fjern(new RegExp(` (?:i|som varer) ${NUM} (time|timer|minutt|minutter|min) `)))) {
+      varighetMin = tilTall(m[1]) * (m[2].startsWith('time') ? 60 : 1);
+    } else if ((m = fjern(/ i en halvtime | i en halv time /))) varighetMin = 30;
+
+    if (!dato && time !== null) {
+      dato = pluss(0);
+      if (time*60+minutt <= naa.getHours()*60+naa.getMinutes()) dato = pluss(1);
+    }
+
+    // Påminnelse uten "før"-angivelse: varsle ved tidspunktet (eller 10 min før for avtaler)
+    if (erPaaminnelse && time === null && dato) time = 9; // påminnelse uten klokkeslett: kl 09
+    if (varselMin === null) varselMin = erPaaminnelse ? 0 : (time === null ? null : 30);
+
+    return {
+      type: erPaaminnelse ? 'påminnelse' : 'avtale',
+      tittel: originalStore(rensTittel(t), original) || (erPaaminnelse ? 'Påminnelse' : 'Avtale'),
+      dato, time, minutt, varighetMin, varselMin, heldag: time === null
+    };
+  }
+
+  function lagDato(dag, mnd, aar, idag) {
+    let y = aar ? (+aar < 100 ? 2000 + +aar : +aar) : idag.getFullYear();
+    let d = new Date(y, mnd, dag);
+    if (!aar && d < idag) d = new Date(y + 1, mnd, dag);
+    return d;
+  }
+
+  // Behold store bokstaver slik de ble sagt/skrevet (f.eks. navn som "Per")
+  function originalStore(tittel, original) {
+    const ord = original.split(/\s+/);
+    const res = tittel.split(' ').map(w => ord.find(o => o.toLowerCase().replace(/[.,!?]/g,'') === w.toLowerCase()) ?.replace(/[.,!?]/g,'') || w).join(' ');
+    return stor(res);
+  }
+
+  function stor(s) { return s ? s.charAt(0).toUpperCase() + s.slice(1) : s; }
+
+  function rensGjoremaal(s) {
+    s = s.trim().replace(/^(og |så |jeg må |jeg skal |jeg trenger å |husk å |legg til |skriv |notér |noter |sett opp |gjøremål:? )+/i, '');
+    s = s.replace(/ (på|til) (lista|listen|gjøremålslista|gjøremålslisten|gjøremål)$/i, '');
+    return stor(s.trim());
+  }
+
+  function rensTittel(t) {
+    t = t.replace(/ (kan du |vil du |kunne du |jeg vil |jeg skal |jeg har |jeg må |vennligst |please )/g, ' ');
+    t = t.replace(/ (legg|legge|sett|sette|lag|lage|opprett|registrer|før|skriv)( inn| opp)? /g, ' ');
+    t = t.replace(/ (minn meg på at jeg skal|minn meg på å|minn meg på at|minn meg om å|minn meg på|minn meg om|minn meg|husk meg på å|husk meg på|varsle meg om å|varsle meg om|varsle meg)( å| at)? /g, ' ');
+    t = t.replace(/ (en |ei |et )?(ny )?(påminnelse|varsel)( om å| om at| om| for| på)? /g, ' ');
+    t = t.replace(/ (i|til|på) (min |mitt |google )?(google )?(kalender|kalenderen|calendar) /g, ' ');
+    t = t.replace(/ (kalender|kalenderen) /g, ' ');
+    t = t.replace(/ (en |et |ei )?(avtale|aktivitet|hendelse)( om| med| for|:)? /g, (m, a, b, c) => c && c.trim() === 'med' ? ` ${b} med ` : ' ');
+    t = t.replace(/ (at jeg skal|at jeg har|jeg skal|jeg har) /g, ' ');
+    t = t.replace(/^\s*(om|på|for|at|å|og|med|den|kl|klokka|til|et|en|ei)\s+/g, ' ');
+    t = t.replace(/\s+(om|på|for|at|å|og|med|den|kl|klokka|til|fra|i)\s*$/g, ' ');
+    t = t.replace(/^\s*(om|på|for|at|å|og|den)\s+/g, ' ');
+    t = t.replace(/\s+/g, ' ').trim();
+    return stor(t);
+  }
+
+  return { tolk };
+})();
+// ===== Appen =====
+const $ = id => document.getElementById(id);
+const LAGER = 'snakkliste.gjoremal';
+let gjoremal = JSON.parse(localStorage.getItem(LAGER) || '[]');
+let utkast = null;
+
+function lagre() { localStorage.setItem(LAGER, JSON.stringify(gjoremal)); }
+function tegnListe() {
+  const ul = $('liste'); ul.innerHTML = '';
+  if (!gjoremal.length) { ul.innerHTML = '<li class="tom" style="justify-content:center">Ingen gjøremål ennå. Snakk i vei!</li>'; return; }
+  const sortert = [...gjoremal].sort((a,b) => a.ferdig - b.ferdig || b.laget - a.laget);
+  for (const g of sortert) {
+    const li = document.createElement('li'); if (g.ferdig) li.className = 'ferdig';
+    const cb = document.createElement('input'); cb.type = 'checkbox'; cb.checked = g.ferdig;
+    cb.onchange = () => { g.ferdig = cb.checked; lagre(); tegnListe(); };
+    const sp = document.createElement('span'); sp.textContent = g.tekst;
+    const slett = document.createElement('button'); slett.className = 'ikon'; slett.textContent = '🗑️'; slett.title = 'Slett';
+    slett.onclick = () => { gjoremal = gjoremal.filter(x => x !== g); lagre(); tegnListe(); };
+    li.append(cb, sp, slett); ul.append(li);
+  }
+}
+function leggTilGjoremal(tekst) { gjoremal.push({ tekst, ferdig:false, laget:Date.now() }); lagre(); tegnListe(); }
+$('fjernFerdige').onclick = () => { gjoremal = gjoremal.filter(g => !g.ferdig); lagre(); tegnListe(); };
+
+// ----- Behandle det du sa/skrev -----
+const pad = n => String(n).padStart(2, '0');
+const isoDato = d => `${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())}`;
+
+function behandle(tekst) {
+  tekst = tekst.trim(); if (!tekst) return;
+  $('hoert').textContent = '«' + tekst + '»';
+  const r = Tolk.tolk(tekst);
+  if (r.type === 'gjøremål') {
+    r.gjoremaal.forEach(leggTilGjoremal);
+    $('status').textContent = r.gjoremaal.length > 1 ? `✅ La til ${r.gjoremaal.length} gjøremål` : '✅ Lagt til på lista';
+    return;
+  }
+  utkast = r;
+  $('forslagType').textContent = r.type === 'påminnelse' ? '⏰ Ny påminnelse' : '📅 Ny avtale';
+  $('fTittel').value = r.tittel;
+  $('fDato').value = r.dato ? isoDato(r.dato) : '';
+  $('fTid').value = r.time !== null ? `${pad(r.time)}:${pad(r.minutt)}` : '';
+  velg($('fVarighet'), r.type === 'påminnelse' && r.varighetMin === 60 ? 15 : r.varighetMin);
+  velg($('fVarsel'), r.varselMin === null ? '' : r.varselMin);
+  $('kalMelding').innerHTML = r.dato ? '' : '<div class="melding feil">Jeg fant ingen dato. Velg en dato over.</div>';
+  $('forslag').hidden = false;
+  $('status').textContent = 'Sjekk at det stemmer, og trykk «Legg i Google Kalender»';
+  $('forslag').scrollIntoView({ behavior:'smooth', block:'nearest' });
+}
+function velg(sel, verdi) {
+  verdi = String(verdi);
+  if (![...sel.options].some(o => o.value === verdi)) {
+    const o = document.createElement('option'); o.value = verdi; o.textContent = verdi + ' min'; sel.append(o);
+  }
+  sel.value = verdi;
+}
+
+$('skrivSkjema').onsubmit = e => { e.preventDefault(); behandle($('skrivFelt').value); $('skrivFelt').value = ''; };
+$('avbryt').onclick = () => { $('forslag').hidden = true; utkast = null; $('status').textContent = 'Trykk på mikrofonen og snakk'; };
+$('ogsaaListe').onclick = () => {
+  const d = $('fDato').value, tid = $('fTid').value;
+  leggTilGjoremal($('fTittel').value + (d ? ` (${new Date(d+'T12:00').toLocaleDateString('no-NO',{weekday:'short',day:'numeric',month:'short'})}${tid ? ' kl ' + tid : ''})` : ''));
+  $('forslag').hidden = true; $('status').textContent = '✅ Lagt til på lista';
+};
+
+// ----- Lag kalenderavtale -----
+function lesSkjema() {
+  const tittel = $('fTittel').value.trim() || 'Avtale';
+  const dato = $('fDato').value, tid = $('fTid').value;
+  if (!dato) throw new Error('Velg en dato først.');
+  const varighet = +$('fVarighet').value, varsel = $('fVarsel').value;
+  let start, slutt;
+  if (tid) {
+    start = new Date(`${dato}T${tid}:00`);
+    slutt = new Date(start.getTime() + varighet * 60000);
+  } else {
+    start = new Date(`${dato}T00:00:00`); slutt = new Date(start); slutt.setDate(slutt.getDate() + 1);
+  }
+  return { tittel, heldag: !tid, start, slutt, varsel: varsel === '' ? null : +varsel };
+}
+const lokal = d => `${isoDato(d)}T${pad(d.getHours())}:${pad(d.getMinutes())}:00`;
+const TZ = Intl.DateTimeFormat().resolvedOptions().timeZone || 'Europe/Oslo';
+
+$('lagreKalender').onclick = async () => {
+  let a; try { a = lesSkjema(); } catch (e) { $('kalMelding').innerHTML = `<div class="melding feil">${e.message}</div>`; return; }
+  if (hentClientId()) {
+    try {
+      $('kalMelding').innerHTML = '<div class="melding">Lagrer i Google Kalender …</div>';
+      const svar = await lagIGoogle(a);
+      $('kalMelding').innerHTML = `<div class="melding ok">✅ Lagret! <a href="${svar.htmlLink}" target="_blank" rel="noopener">Åpne i kalenderen</a></div>`;
+      $('status').textContent = '✅ Lagt i Google Kalender';
+      setTimeout(() => { $('forslag').hidden = true; }, 4000);
+    } catch (e) {
+      $('kalMelding').innerHTML = `<div class="melding feil">Klarte ikke å lagre: ${e.message}</div>`;
+    }
+  } else {
+    // Enkel modus: åpne Google Kalender med alt ferdig utfylt
+    const f = d => a.heldag ? isoDato(d).replace(/-/g,'') : lokal(d).replace(/[-:]/g,'');
+    const url = 'https://calendar.google.com/calendar/render?action=TEMPLATE'
+      + '&text=' + encodeURIComponent(a.tittel)
+      + '&dates=' + f(a.start) + '/' + f(a.slutt)
+      + '&ctz=' + encodeURIComponent(TZ)
+      + (a.varsel !== null ? '&details=' + encodeURIComponent(`Påminnelse ønsket: ${a.varsel} min før (laget med Snakk-lista)`) : '');
+    window.open(url, '_blank');
+    $('kalMelding').innerHTML = '<div class="melding ok">Google Kalender åpnet i en ny fane. Trykk «Lagre» der. <br><span class="liten">Tips: koble til Google under ⚙️ for å lagre direkte med påminnelse.</span></div>';
+  }
+};
+
+// ----- Google-tilkobling (valgfritt) -----
+let tokenKlient = null, token = null, tokenUtloper = 0;
+const hentClientId = () => localStorage.getItem('snakkliste.clientId') || '';
+function lastGoogle() {
+  return new Promise((ok, feil) => {
+    if (window.google?.accounts?.oauth2) return ok();
+    const s = document.createElement('script'); s.src = 'https://accounts.google.com/gsi/client';
+    s.onload = ok; s.onerror = () => feil(new Error('Fikk ikke lastet Google-innlogging (er du på nett?)'));
+    document.head.append(s);
+  });
+}
+async function hentToken() {
+  if (token && Date.now() < tokenUtloper - 60000) return token;
+  await lastGoogle();
+  return new Promise((ok, feil) => {
+    tokenKlient = google.accounts.oauth2.initTokenClient({
+      client_id: hentClientId(),
+      scope: 'https://www.googleapis.com/auth/calendar.events',
+      callback: r => {
+        if (r.error) return feil(new Error(r.error_description || r.error));
+        token = r.access_token; tokenUtloper = Date.now() + r.expires_in * 1000;
+        $('googleStatus').textContent = '✅ Koblet til Google Kalender'; ok(token);
+      },
+      error_callback: e => feil(new Error(e.message || 'Innloggingen ble avbrutt')),
+    });
+    tokenKlient.requestAccessToken({ prompt: '' });
+  });
+}
+async function lagIGoogle(a) {
+  const t = await hentToken();
+  const hendelse = {
+    summary: a.tittel,
+    description: 'Laget med Snakk-lista 🎙️',
+    start: a.heldag ? { date: isoDato(a.start) } : { dateTime: lokal(a.start), timeZone: TZ },
+    end:   a.heldag ? { date: isoDato(a.slutt) } : { dateTime: lokal(a.slutt), timeZone: TZ },
+    reminders: a.varsel === null ? { useDefault: true }
+      : { useDefault: false, overrides: [{ method: 'popup', minutes: a.varsel }] },
+  };
+  const svar = await fetch('https://www.googleapis.com/calendar/v3/calendars/primary/events', {
+    method: 'POST', headers: { Authorization: 'Bearer ' + t, 'Content-Type': 'application/json' }, body: JSON.stringify(hendelse),
+  });
+  const data = await svar.json();
+  if (!svar.ok) { if (svar.status === 401) token = null; throw new Error(data.error?.message || svar.statusText); }
+  return data;
+}
+$('aapneOppsett').onclick = () => { $('oppsett').hidden = !$('oppsett').hidden; $('oppsett').scrollIntoView({ behavior:'smooth' }); };
+$('clientId').value = hentClientId();
+$('googleStatus').textContent = hentClientId() ? 'Client ID er lagret. Du blir spurt om å logge inn første gang du lagrer en avtale.' : 'Ikke koblet til (enkel modus).';
+$('lagreClientId').onclick = async () => {
+  const id = $('clientId').value.trim();
+  if (!/\.apps\.googleusercontent\.com$/.test(id)) { $('googleStatus').textContent = '⚠️ Det ser ikke ut som en Client ID. Den slutter på .apps.googleusercontent.com'; return; }
+  localStorage.setItem('snakkliste.clientId', id); token = null;
+  if (location.protocol === 'file:') { $('googleStatus').textContent = '⚠️ Google-innlogging virker ikke når appen åpnes som en fil. Appen må ligge på en nettadresse (se bruksanvisningen).'; return; }
+  try { await hentToken(); } catch (e) { $('googleStatus').textContent = '⚠️ ' + e.message; }
+};
+$('koblefra').onclick = () => {
+  if (token && window.google?.accounts?.oauth2) google.accounts.oauth2.revoke(token);
+  token = null; localStorage.removeItem('snakkliste.clientId'); $('clientId').value = '';
+  $('googleStatus').textContent = 'Koblet fra. Appen bruker enkel modus.';
+};
+
+// ----- Tale (norsk) -----
+const Tale = window.SpeechRecognition || window.webkitSpeechRecognition;
+let gjenkjenner = null, lytter = false;
+if (!Tale) {
+  $('mik').disabled = true; $('mik').style.opacity = .4;
+  $('status').textContent = 'Denne nettleseren støtter ikke tale. Bruk Chrome eller Edge, eller skriv i feltet.';
+} else {
+  gjenkjenner = new Tale();
+  gjenkjenner.lang = 'nb-NO'; gjenkjenner.interimResults = true; gjenkjenner.continuous = false;
+  gjenkjenner.onresult = e => {
+    let ferdig = '', midlertidig = '';
+    for (const r of e.results) (r.isFinal ? (ferdig += r[0].transcript) : (midlertidig += r[0].transcript));
+    $('hoert').textContent = midlertidig ? '«' + midlertidig + '»' : '';
+    if (ferdig) behandle(ferdig);
+  };
+  gjenkjenner.onerror = e => {
+    $('status').textContent = e.error === 'not-allowed' ? '⚠️ Du må gi appen lov til å bruke mikrofonen.'
+      : e.error === 'no-speech' ? 'Jeg hørte ingenting. Prøv igjen.' : '⚠️ Talefeil: ' + e.error;
+  };
+  gjenkjenner.onend = () => { lytter = false; $('mik').classList.remove('lytter'); $('mik').textContent = '🎤';
+    if ($('status').textContent === 'Jeg lytter …') $('status').textContent = 'Trykk på mikrofonen og snakk'; };
+  $('mik').onclick = () => {
+    if (lytter) { gjenkjenner.stop(); return; }
+    try { gjenkjenner.start(); lytter = true; $('mik').classList.add('lytter'); $('mik').textContent = '⏹️'; $('status').textContent = 'Jeg lytter …'; }
+    catch (e) { $('status').textContent = '⚠️ ' + e.message; }
+  };
+}
+tegnListe();
+</script>
+</body>
+</html>
