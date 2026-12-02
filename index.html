@@ -27,7 +27,7 @@
   #status { text-align:center; color:var(--graa); min-height:1.4em; margin:6px 0; }
   #hoert { text-align:center; font-style:italic; min-height:1.4em; }
   .skriv { display:flex; gap:8px; margin-top:10px; }
-  input, select { font:inherit; padding:10px; border-radius:10px; border:1px solid #c7ccd4; background:var(--kort); color:var(--tekst); width:100%; }
+  input, select, textarea { font:inherit; padding:10px; border-radius:10px; border:1px solid #c7ccd4; background:var(--kort); color:var(--tekst); width:100%; }
   ul { list-style:none; padding:0; margin:0; }
   li { display:flex; align-items:center; gap:10px; padding:10px 2px; border-bottom:1px solid rgba(128,128,128,.15); }
   li input[type=checkbox] { width:24px; height:24px; flex:none; accent-color:var(--gronn); }
@@ -43,6 +43,7 @@
   details summary { cursor:pointer; font-weight:600; }
   .liten { font-size:.85rem; color:var(--graa); }
   code { background:rgba(128,128,128,.15); padding:1px 5px; border-radius:5px; }
+  textarea { resize:vertical; min-height:84px; }
   [hidden] { display:none !important; }
 </style>
 </head>
@@ -57,9 +58,13 @@
     <button id="mik" aria-label="Trykk og snakk">🎤</button>
     <div id="status">Trykk på mikrofonen og snakk</div>
     <div id="hoert"></div>
-    <form class="skriv" id="skrivSkjema">
-      <input id="skrivFelt" placeholder="…eller skriv her" autocomplete="off">
-      <button type="submit" style="white-space:nowrap">Legg til</button>
+    <form id="skrivSkjema" style="margin-top:10px">
+      <textarea id="skrivFelt" rows="3" placeholder="Det du sier dukker opp her. Du kan også skrive." autocomplete="off"></textarea>
+      <div class="knapper" style="margin-top:8px">
+        <button type="submit" id="leggTil" style="flex:1">✅ Legg til</button>
+        <button type="button" class="lys" id="tom">Tøm</button>
+      </div>
+      <div class="liten" style="margin-top:6px">Tips: ta en liten pause mellom hvert gjøremål, så blir de egne linjer.</div>
     </form>
   </div>
 
@@ -310,13 +315,13 @@ const Tolk = (() => {
 const $ = id => document.getElementById(id);
 const LAGER = 'snakkliste.gjoremal';
 let gjoremal = JSON.parse(localStorage.getItem(LAGER) || '[]');
-let utkast = null;
+let utkast = null, sist = 0;
 
 function lagre() { localStorage.setItem(LAGER, JSON.stringify(gjoremal)); }
 function tegnListe() {
   const ul = $('liste'); ul.innerHTML = '';
   if (!gjoremal.length) { ul.innerHTML = '<li class="tom" style="justify-content:center">Ingen gjøremål ennå. Snakk i vei!</li>'; return; }
-  const sortert = [...gjoremal].sort((a,b) => a.ferdig - b.ferdig || b.laget - a.laget);
+  const sortert = [...gjoremal].sort((a,b) => a.ferdig - b.ferdig || a.laget - b.laget);
   for (const g of sortert) {
     const li = document.createElement('li'); if (g.ferdig) li.className = 'ferdig';
     const cb = document.createElement('input'); cb.type = 'checkbox'; cb.checked = g.ferdig;
@@ -327,7 +332,7 @@ function tegnListe() {
     li.append(cb, sp, slett); ul.append(li);
   }
 }
-function leggTilGjoremal(tekst) { gjoremal.push({ tekst, ferdig:false, laget:Date.now() }); lagre(); tegnListe(); }
+function leggTilGjoremal(tekst) { gjoremal.push({ tekst, ferdig:false, laget:(sist = Math.max(Date.now(), sist + 1)) }); lagre(); tegnListe(); }
 $('fjernFerdige').onclick = () => { gjoremal = gjoremal.filter(g => !g.ferdig); lagre(); tegnListe(); };
 
 // ----- Behandle det du sa/skrev -----
@@ -363,7 +368,19 @@ function velg(sel, verdi) {
   sel.value = verdi;
 }
 
-$('skrivSkjema').onsubmit = e => { e.preventDefault(); behandle($('skrivFelt').value); $('skrivFelt').value = ''; };
+$('skrivSkjema').onsubmit = e => {
+  e.preventDefault();
+  if (lytter) stoppLytting();
+  const tekst = $('skrivFelt').value.trim(); if (!tekst) return;
+  const linjer = tekst.split(/\n+/).map(s => s.trim()).filter(Boolean);
+  const samlet = linjer.join(' ');
+  const r = Tolk.tolk(samlet);
+  if (r.type !== 'gjøremål') behandle(samlet);          // kalender: hele teksten er én avtale
+  else { let n = 0; linjer.forEach(l => { const x = Tolk.tolk(l); if (x.type === 'gjøremål') { x.gjoremaal.forEach(leggTilGjoremal); n += x.gjoremaal.length; } else behandle(l); });
+         $('status').textContent = n > 1 ? `✅ La til ${n} gjøremål` : n ? '✅ Lagt til på lista' : $('status').textContent; }
+  $('skrivFelt').value = ''; $('hoert').textContent = '';
+};
+$('tom').onclick = () => { $('skrivFelt').value = ''; $('hoert').textContent = ''; };
 $('avbryt').onclick = () => { $('forslag').hidden = true; utkast = null; $('status').textContent = 'Trykk på mikrofonen og snakk'; };
 $('ogsaaListe').onclick = () => {
   const d = $('fDato').value, tid = $('fTid').value;
@@ -476,31 +493,45 @@ $('koblefra').onclick = () => {
 };
 
 // ----- Tale (norsk) -----
+// Lytter helt til du trykker stopp. Pauser er lov: teksten samles i feltet, og ingenting legges til før du trykker «Legg til».
 const Tale = window.SpeechRecognition || window.webkitSpeechRecognition;
 let gjenkjenner = null, lytter = false;
+function leggTilTekst(s) {
+  s = s.trim(); if (!s) return;
+  const f = $('skrivFelt');
+  f.value = f.value.trim() ? f.value.replace(/\s+$/, '') + '\n' + stor1(s) : stor1(s);
+}
+const stor1 = s => s.charAt(0).toUpperCase() + s.slice(1);
+function startLytting() {
+  try { gjenkjenner.start(); } catch (e) { /* kjører allerede */ }
+  lytter = true; $('mik').classList.add('lytter'); $('mik').textContent = '⏹️';
+  $('status').textContent = 'Jeg lytter. Ta den tiden du trenger, og trykk ⏹️ når du er ferdig.';
+}
+function stoppLytting() {
+  lytter = false; try { gjenkjenner.stop(); } catch (e) {}
+  $('mik').classList.remove('lytter'); $('mik').textContent = '🎤';
+  $('status').textContent = $('skrivFelt').value.trim() ? 'Se over teksten og trykk «Legg til»' : 'Trykk på mikrofonen og snakk';
+}
 if (!Tale) {
   $('mik').disabled = true; $('mik').style.opacity = .4;
   $('status').textContent = 'Denne nettleseren støtter ikke tale. Bruk Chrome eller Edge, eller skriv i feltet.';
 } else {
   gjenkjenner = new Tale();
-  gjenkjenner.lang = 'nb-NO'; gjenkjenner.interimResults = true; gjenkjenner.continuous = false;
+  gjenkjenner.lang = 'nb-NO'; gjenkjenner.interimResults = true;
+  gjenkjenner.continuous = false; // én setning om gangen; vi starter på nytt selv (mer stabilt på Android)
   gjenkjenner.onresult = e => {
     let ferdig = '', midlertidig = '';
     for (const r of e.results) (r.isFinal ? (ferdig += r[0].transcript) : (midlertidig += r[0].transcript));
-    $('hoert').textContent = midlertidig ? '«' + midlertidig + '»' : '';
-    if (ferdig) behandle(ferdig);
+    $('hoert').textContent = midlertidig ? '«' + midlertidig + ' …»' : '';
+    if (ferdig) { leggTilTekst(ferdig); $('hoert').textContent = ''; }
   };
   gjenkjenner.onerror = e => {
-    $('status').textContent = e.error === 'not-allowed' ? '⚠️ Du må gi appen lov til å bruke mikrofonen.'
-      : e.error === 'no-speech' ? 'Jeg hørte ingenting. Prøv igjen.' : '⚠️ Talefeil: ' + e.error;
+    if (e.error === 'no-speech' || e.error === 'aborted') return; // stillhet er greit, vi fortsetter å lytte
+    if (e.error === 'not-allowed' || e.error === 'service-not-allowed') { stoppLytting(); $('status').textContent = '⚠️ Du må gi appen lov til å bruke mikrofonen.'; return; }
+    $('status').textContent = '⚠️ Talefeil: ' + e.error;
   };
-  gjenkjenner.onend = () => { lytter = false; $('mik').classList.remove('lytter'); $('mik').textContent = '🎤';
-    if ($('status').textContent === 'Jeg lytter …') $('status').textContent = 'Trykk på mikrofonen og snakk'; };
-  $('mik').onclick = () => {
-    if (lytter) { gjenkjenner.stop(); return; }
-    try { gjenkjenner.start(); lytter = true; $('mik').classList.add('lytter'); $('mik').textContent = '⏹️'; $('status').textContent = 'Jeg lytter …'; }
-    catch (e) { $('status').textContent = '⚠️ ' + e.message; }
-  };
+  gjenkjenner.onend = () => { if (lytter) setTimeout(() => { if (lytter) { try { gjenkjenner.start(); } catch (e) {} } }, 150); };
+  $('mik').onclick = () => lytter ? stoppLytting() : startLytting();
 }
 tegnListe();
 </script>
