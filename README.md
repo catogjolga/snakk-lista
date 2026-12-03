@@ -1,4 +1,4 @@
-# Snakk-lista
+# Snakk
 
 Stemmestyrt gjøremålsapp på norsk som kan legge avtaler og påminnelser i Google Kalender.
 
