@@ -68,7 +68,7 @@
         <button type="submit" id="leggTil" style="flex:1">✅ Legg til</button>
         <button type="button" class="lys" id="tom">Tøm</button>
       </div>
-      <div class="liten" style="margin-top:6px">Tips: ta en liten pause mellom hvert gjøremål, så blir de egne linjer.</div>
+      <div class="liten" style="margin-top:6px">Snakk, og ta en kort pause mellom hvert gjøremål. Når du er stille i noen sekunder, havner det på lista av seg selv. Det du skriver, legger du til med knappen.</div>
     </form>
   </div>
 
@@ -517,15 +517,29 @@ function leggTilTekst(s) {
   f.value = f.value.trim() ? f.value.replace(/\s+$/, '') + '\n' + stor1(s) : stor1(s);
 }
 const stor1 = s => s.charAt(0).toUpperCase() + s.slice(1);
+// Når du har sagt noe og det blir stille i STILLE_MS, stopper opptaket og teksten legges rett på lista.
+const STILLE_MS = 3500;
+let stilleTimer = null, nedtelling = null, leggTilEtterStopp = false;
+function nullstillStille() {
+  clearTimeout(stilleTimer); clearInterval(nedtelling);
+  if (!lytter) return;
+  $('status').textContent = 'Jeg lytter … (stopper når det blir stille)';
+  let igjen = Math.round(STILLE_MS / 1000);
+  nedtelling = setInterval(() => { igjen--; if (igjen > 0 && igjen <= 2 && lytter) $('status').textContent = `Legger til om ${igjen} …`; }, 1000);
+  stilleTimer = setTimeout(() => stoppLytting(true), STILLE_MS);
+}
 function startLytting() {
   try { gjenkjenner.start(); } catch (e) { /* kjører allerede */ }
-  lytter = true; $('mik').classList.add('lytter'); $('mik').setAttribute('aria-label','Stopp');
-  $('status').textContent = 'Jeg lytter. Ta den tiden du trenger, og trykk på knappen igjen når du er ferdig.';
+  lytter = true; leggTilEtterStopp = false; $('mik').classList.add('lytter'); $('mik').setAttribute('aria-label','Stopp');
+  $('status').textContent = 'Jeg lytter. Si det du vil, så legger jeg det til når du er ferdig.';
 }
-function stoppLytting() {
-  lytter = false; try { gjenkjenner.stop(); } catch (e) {}
+function stoppLytting(leggTil = false) {
+  clearTimeout(stilleTimer); clearInterval(nedtelling);
+  lytter = false; leggTilEtterStopp = leggTil; try { gjenkjenner.stop(); } catch (e) {}
   $('mik').classList.remove('lytter'); $('mik').setAttribute('aria-label','Trykk og snakk');
-  $('status').textContent = $('skrivFelt').value.trim() ? 'Se over teksten og trykk «Legg til»' : 'Trykk på den oransje knappen og snakk';
+  $('status').textContent = leggTil ? 'Legger til …' : 'Trykk på den oransje knappen og snakk';
+  // Vent på siste biten av talen før vi legger til (kommer like etter stopp)
+  if (leggTil) setTimeout(() => { if (leggTilEtterStopp && !lytter) { leggTilEtterStopp = false; $('skrivSkjema').requestSubmit(); } }, 900);
 }
 if (!Tale) {
   $('mik').disabled = true; $('mik').style.opacity = .4;
@@ -539,14 +553,19 @@ if (!Tale) {
     for (const r of e.results) (r.isFinal ? (ferdig += r[0].transcript) : (midlertidig += r[0].transcript));
     $('hoert').textContent = midlertidig ? '«' + midlertidig + ' …»' : '';
     if (ferdig) { leggTilTekst(ferdig); $('hoert').textContent = ''; }
+    if (lytter) nullstillStille();
   };
   gjenkjenner.onerror = e => {
     if (e.error === 'no-speech' || e.error === 'aborted') return; // stillhet er greit, vi fortsetter å lytte
     if (e.error === 'not-allowed' || e.error === 'service-not-allowed') { stoppLytting(); $('status').textContent = '⚠️ Du må gi appen lov til å bruke mikrofonen.'; return; }
     $('status').textContent = '⚠️ Talefeil: ' + e.error;
   };
-  gjenkjenner.onend = () => { if (lytter) setTimeout(() => { if (lytter) { try { gjenkjenner.start(); } catch (e) {} } }, 150); };
-  $('mik').onclick = () => lytter ? stoppLytting() : startLytting();
+  gjenkjenner.onend = () => {
+    if (!lytter && leggTilEtterStopp) { setTimeout(() => { if (leggTilEtterStopp && !lytter) { leggTilEtterStopp = false; $('skrivSkjema').requestSubmit(); } }, 300); return; }
+    if (lytter) setTimeout(() => { if (lytter) { try { gjenkjenner.start(); } catch (e) {} } }, 150);
+  };
+  // Trykk på knappen mens den lytter: stopp og legg til med en gang
+  $('mik').onclick = () => lytter ? stoppLytting(true) : startLytting();
 }
 // ----- Synk med Google Oppgaver: samme liste på alle enheter -----
 const Sky = (() => {
