@@ -444,7 +444,7 @@ $('lagreKalender').onclick = async () => {
 let tokenKlient = null, token = null, tokenUtloper = 0;
 // Når Cato har laget en Client ID hos Google, settes den inn her. Da trenger ingen andre å lime inn noe:
 // alle trykker bare «Koble til Google» og logger inn med sin EGEN Google-konto, og ser bare sin egen liste og kalender.
-const STANDARD_CLIENT_ID = '';
+const STANDARD_CLIENT_ID = '739655600707-3710b7ro3kt6bch9rdjv82t8n7g9mqal.apps.googleusercontent.com';
 const hentClientId = () => localStorage.getItem('snakkliste.clientId') || STANDARD_CLIENT_ID;
 function lastGoogle() {
   return new Promise((ok, feil) => {
