@@ -97,8 +97,13 @@
   <div class="kort">
     <div style="display:flex;justify-content:space-between;align-items:center">
       <strong>Gjøremål</strong>
-      <button class="lys" id="fjernFerdige" style="padding:6px 10px;font-size:.85rem">Fjern fullførte</button>
+      <span style="display:flex;gap:6px">
+        <button class="ikon" id="synkNaa" title="Synk nå" hidden>🔄</button>
+        <button class="lys" id="fjernFerdige" style="padding:6px 10px;font-size:.85rem">Fjern fullførte</button>
+      </span>
     </div>
+    <div class="liten" id="synkStatus" style="margin:6px 0"></div>
+    <button id="kobleTil" hidden style="width:100%;margin-bottom:8px">Koble til Google</button>
     <ul id="liste"></ul>
   </div>
 
@@ -127,8 +132,8 @@
 
   <!-- Innstillinger -->
   <div class="kort" id="oppsett" hidden>
-    <strong>⚙️ Koble til Google Kalender</strong>
-    <p class="liten">Uten tilkobling åpner «Legg i Google Kalender» en ferdig utfylt avtale i Google Kalender, og du trykker «Lagre» selv. Med tilkobling lagres avtalen og påminnelsen direkte. Da trenger du en «Client ID» fra Google (se bruksanvisningen).</p>
+    <strong>⚙️ Koble til Google (kalender og liste)</strong>
+    <p class="liten">Uten tilkobling åpner «Legg i Google Kalender» en ferdig utfylt avtale i Google Kalender, og du trykker «Lagre» selv. Med tilkobling lagres avtalen og påminnelsen direkte, og gjøremålslista blir den samme på alle telefoner og PC-er (den ligger i Google Oppgaver). Da trenger du en «Client ID» fra Google (se bruksanvisningen).</p>
     <label>Google Client ID</label>
     <input id="clientId" placeholder="xxxxxxxx.apps.googleusercontent.com">
     <div class="knapper">
@@ -329,15 +334,15 @@ function tegnListe() {
   for (const g of sortert) {
     const li = document.createElement('li'); if (g.ferdig) li.className = 'ferdig';
     const cb = document.createElement('input'); cb.type = 'checkbox'; cb.checked = g.ferdig;
-    cb.onchange = () => { g.ferdig = cb.checked; lagre(); tegnListe(); };
+    cb.onchange = () => { g.ferdig = cb.checked; lagre(); tegnListe(); Sky.endre(g); };
     const sp = document.createElement('span'); sp.textContent = g.tekst;
     const slett = document.createElement('button'); slett.className = 'ikon'; slett.textContent = '🗑️'; slett.title = 'Slett';
-    slett.onclick = () => { gjoremal = gjoremal.filter(x => x !== g); lagre(); tegnListe(); };
+    slett.onclick = () => { gjoremal = gjoremal.filter(x => x !== g); lagre(); tegnListe(); Sky.slett(g); };
     li.append(cb, sp, slett); ul.append(li);
   }
 }
-function leggTilGjoremal(tekst) { gjoremal.push({ tekst, ferdig:false, laget:(sist = Math.max(Date.now(), sist + 1)) }); lagre(); tegnListe(); }
-$('fjernFerdige').onclick = () => { gjoremal = gjoremal.filter(g => !g.ferdig); lagre(); tegnListe(); };
+function leggTilGjoremal(tekst) { const g = { tekst, ferdig:false, laget:(sist = Math.max(Date.now(), sist + 1)) }; gjoremal.push(g); lagre(); tegnListe(); Sky.ny(g); }
+$('fjernFerdige').onclick = () => { const ferdige = gjoremal.filter(g => g.ferdig); gjoremal = gjoremal.filter(g => !g.ferdig); lagre(); tegnListe(); Sky.fjernFerdige(ferdige); };
 
 // ----- Behandle det du sa/skrev -----
 const pad = n => String(n).padStart(2, '0');
@@ -437,7 +442,10 @@ $('lagreKalender').onclick = async () => {
 
 // ----- Google-tilkobling (valgfritt) -----
 let tokenKlient = null, token = null, tokenUtloper = 0;
-const hentClientId = () => localStorage.getItem('snakkliste.clientId') || '';
+// Når Cato har laget en Client ID hos Google, settes den inn her. Da trenger ingen andre å lime inn noe:
+// alle trykker bare «Koble til Google» og logger inn med sin EGEN Google-konto, og ser bare sin egen liste og kalender.
+const STANDARD_CLIENT_ID = '';
+const hentClientId = () => localStorage.getItem('snakkliste.clientId') || STANDARD_CLIENT_ID;
 function lastGoogle() {
   return new Promise((ok, feil) => {
     if (window.google?.accounts?.oauth2) return ok();
@@ -452,11 +460,11 @@ async function hentToken() {
   return new Promise((ok, feil) => {
     tokenKlient = google.accounts.oauth2.initTokenClient({
       client_id: hentClientId(),
-      scope: 'https://www.googleapis.com/auth/calendar.events',
+      scope: 'https://www.googleapis.com/auth/calendar.events https://www.googleapis.com/auth/tasks',
       callback: r => {
         if (r.error) return feil(new Error(r.error_description || r.error));
         token = r.access_token; tokenUtloper = Date.now() + r.expires_in * 1000;
-        $('googleStatus').textContent = '✅ Koblet til Google Kalender'; ok(token);
+        $('googleStatus').textContent = '✅ Koblet til Google (kalender og liste)'; ok(token); Sky.synk();
       },
       error_callback: e => feil(new Error(e.message || 'Innloggingen ble avbrutt')),
     });
@@ -482,7 +490,7 @@ async function lagIGoogle(a) {
 }
 $('aapneOppsett').onclick = () => { $('oppsett').hidden = !$('oppsett').hidden; $('oppsett').scrollIntoView({ behavior:'smooth' }); };
 $('clientId').value = hentClientId();
-$('googleStatus').textContent = hentClientId() ? 'Client ID er lagret. Du blir spurt om å logge inn første gang du lagrer en avtale.' : 'Ikke koblet til (enkel modus).';
+$('googleStatus').textContent = hentClientId() ? 'Client ID er lagret. Trykk «Koble til Google» ved lista for å logge inn.' : 'Ikke koblet til (enkel modus).';
 $('lagreClientId').onclick = async () => {
   const id = $('clientId').value.trim();
   if (!/\.apps\.googleusercontent\.com$/.test(id)) { $('googleStatus').textContent = '⚠️ Det ser ikke ut som en Client ID. Den slutter på .apps.googleusercontent.com'; return; }
@@ -493,7 +501,10 @@ $('lagreClientId').onclick = async () => {
 $('koblefra').onclick = () => {
   if (token && window.google?.accounts?.oauth2) google.accounts.oauth2.revoke(token);
   token = null; localStorage.removeItem('snakkliste.clientId'); $('clientId').value = '';
-  $('googleStatus').textContent = 'Koblet fra. Appen bruker enkel modus.';
+  // Fjern lista fra denne enheten, så neste person som bruker den ikke ser dine gjøremål (de ligger trygt i Google)
+  if (localStorage.getItem('snakkliste.listeId')) { gjoremal = []; lagre(); tegnListe(); localStorage.removeItem('snakkliste.listeId'); }
+  Sky.nullstill(); Sky.oppdaterKnapp();
+  $('googleStatus').textContent = 'Koblet fra. Lista er fjernet fra denne enheten, men ligger fortsatt i Google-kontoen din.';
 };
 
 // ----- Tale (norsk) -----
@@ -537,6 +548,81 @@ if (!Tale) {
   gjenkjenner.onend = () => { if (lytter) setTimeout(() => { if (lytter) { try { gjenkjenner.start(); } catch (e) {} } }, 150); };
   $('mik').onclick = () => lytter ? stoppLytting() : startLytting();
 }
+// ----- Synk med Google Oppgaver: samme liste på alle enheter -----
+const Sky = (() => {
+  const API = 'https://tasks.googleapis.com/tasks/v1';
+  let listeId = localStorage.getItem('snakkliste.listeId') || '', aktiv = false, opptatt = false;
+  const paa = () => aktiv && token && Date.now() < tokenUtloper - 60000;
+  async function kall(metode, sti, kropp) {
+    const r = await fetch(API + sti, { method: metode, headers: { Authorization: 'Bearer ' + token, 'Content-Type': 'application/json' }, body: kropp ? JSON.stringify(kropp) : undefined });
+    if (r.status === 204) return null;
+    const d = await r.json().catch(() => ({}));
+    if (!r.ok) { if (r.status === 401) { token = null; aktiv = false; oppdaterKnapp(); } throw new Error(d.error?.message || r.statusText); }
+    return d;
+  }
+  function melding(s) { $('synkStatus').textContent = s; }
+  async function finnListe() {
+    if (listeId) { try { await kall('GET', `/users/@me/lists/${listeId}`); return; } catch (e) { listeId = ''; } }
+    const l = await kall('GET', '/users/@me/lists?maxResults=100');
+    const funnet = (l.items || []).find(x => x.title === 'Snakk-lista');
+    listeId = funnet ? funnet.id : (await kall('POST', '/users/@me/lists', { title: 'Snakk-lista' })).id;
+    localStorage.setItem('snakkliste.listeId', listeId);
+  }
+  async function synk() {
+    if (!token || opptatt) return; opptatt = true; aktiv = true; oppdaterKnapp();
+    try {
+      melding('🔄 Synker …');
+      await finnListe();
+      // Gjøremål laget her før tilkobling: last dem opp først
+      for (const g of gjoremal.filter(g => !g.gId)) await ny(g, true);
+      const alle = []; let side = '';
+      do {
+        const d = await kall('GET', `/lists/${listeId}/tasks?showCompleted=true&showHidden=false&maxResults=100${side ? '&pageToken=' + side : ''}`);
+        alle.push(...(d.items || [])); side = d.nextPageToken || '';
+      } while (side);
+      alle.sort((a, b) => a.position < b.position ? -1 : 1);
+      gjoremal = alle.filter(t => t.title).map((t, i) => ({ tekst: t.title, ferdig: t.status === 'completed', laget: i, gId: t.id }));
+      sist = gjoremal.length; lagre(); tegnListe();
+      melding('✅ Synket med Google ' + new Date().toLocaleTimeString('no-NO', { hour: '2-digit', minute: '2-digit' }));
+    } catch (e) { melding('⚠️ Synk feilet: ' + e.message); }
+    opptatt = false;
+  }
+  async function ny(g, stille) {
+    if (!paa() && !stille) return;
+    try {
+      // Legg nederst i lista, i samme rekkefølge som her
+      const forrige = [...gjoremal].filter(x => x.gId && x !== g).sort((a, b) => a.laget - b.laget).pop();
+      const d = await kall('POST', `/lists/${listeId}/tasks${forrige ? '?previous=' + forrige.gId : ''}`, { title: g.tekst, status: g.ferdig ? 'completed' : 'needsAction' });
+      g.gId = d.id; lagre();
+    } catch (e) { melding('⚠️ Fikk ikke lagret i Google: ' + e.message); }
+  }
+  async function endre(g) {
+    if (!paa() || !g.gId) return;
+    try { await kall('PATCH', `/lists/${listeId}/tasks/${g.gId}`, g.ferdig ? { status: 'completed' } : { status: 'needsAction', completed: null }); }
+    catch (e) { melding('⚠️ ' + e.message); }
+  }
+  async function slett(g) {
+    if (!paa() || !g.gId) return;
+    try { await kall('DELETE', `/lists/${listeId}/tasks/${g.gId}`); } catch (e) { melding('⚠️ ' + e.message); }
+  }
+  async function fjernFerdige(liste) {
+    if (!paa()) return;
+    for (const g of liste) if (g.gId) await slett(g);
+  }
+  function oppdaterKnapp() {
+    const harId = !!hentClientId();
+    $('kobleTil').hidden = !harId || !!token;
+    $('synkNaa').hidden = !token;
+    if (!harId) melding('Lista ligger bare på denne enheten. Koble til Google under ⚙️ for å få den overalt.');
+    else if (!token) melding('Trykk «Koble til Google» for å hente lista di.');
+  }
+  $('kobleTil').onclick = async () => { try { await hentToken(); } catch (e) { melding('⚠️ ' + e.message); } };
+  $('synkNaa').onclick = () => synk();
+  document.addEventListener('visibilitychange', () => { if (!document.hidden && paa()) synk(); });
+  const nullstill = () => { listeId = ''; aktiv = false; };
+  return { synk, ny, endre, slett, fjernFerdige, oppdaterKnapp, nullstill };
+})();
+Sky.oppdaterKnapp();
 tegnListe();
 </script>
 </body>
