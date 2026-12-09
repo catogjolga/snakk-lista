@@ -54,6 +54,8 @@
   .fane.valgt { background:var(--blaa); color:#fff; border-color:var(--blaa); }
   .fane.valgt small { background:rgba(255,255,255,.25); }
   .fane.pluss { font-weight:700; padding:7px 13px; }
+  li span.tekst { cursor:text; padding:4px 0; }
+  li input.rediger { flex:1; padding:6px 8px; }
   [hidden] { display:none !important; }
 </style>
 </head>
@@ -126,6 +128,7 @@
         <li style="display:list-item;border:0;padding:2px">«Kjøpe melk»</li>
         <li style="display:list-item;border:0;padding:2px">«Vaske bilen og så ringe mamma» (blir to gjøremål)</li>
       </ul>
+      <p><b>Endre et gjøremål:</b> trykk på teksten, skriv om, og trykk Enter (eller et annet sted på skjermen).</p>
       <p><b>Flere lister</b> (faner):</p>
       <ul class="liten" style="list-style:disc;padding-left:20px">
         <li style="display:list-item;border:0;padding:2px">«Lag ny liste handleliste» (lager en ny fane og bytter til den)</li>
@@ -381,11 +384,27 @@ function tegnListe() {
     const li = document.createElement('li'); if (g.ferdig) li.className = 'ferdig';
     const cb = document.createElement('input'); cb.type = 'checkbox'; cb.checked = g.ferdig;
     cb.onchange = () => { g.ferdig = cb.checked; lagre(); tegnListe(); Sky.endre(g, L); };
-    const sp = document.createElement('span'); sp.textContent = g.tekst;
+    const sp = document.createElement('span'); sp.textContent = g.tekst; sp.className = 'tekst'; sp.title = 'Trykk for å redigere';
+    sp.onclick = () => redigerGjoremal(li, sp, g, L);
     const slett = document.createElement('button'); slett.className = 'ikon'; slett.textContent = '🗑️'; slett.title = 'Slett';
     slett.onclick = () => { L.items = L.items.filter(x => x !== g); lagre(); tegnListe(); Sky.slett(g, L); };
     li.append(cb, sp, slett); ul.append(li);
   }
+}
+// Trykk på et gjøremål for å endre teksten. Enter eller trykk utenfor lagrer, Esc avbryter.
+function redigerGjoremal(li, sp, g, L) {
+  if (li.querySelector('input.rediger')) return;
+  const inp = document.createElement('input'); inp.className = 'rediger'; inp.value = g.tekst;
+  sp.replaceWith(inp); inp.focus(); inp.setSelectionRange(inp.value.length, inp.value.length);
+  let ferdig = false;
+  const lagreEndring = avbryt => {
+    if (ferdig) return; ferdig = true;
+    const ny = inp.value.trim();
+    if (!avbryt && ny && ny !== g.tekst) { g.tekst = ny; lagre(); Sky.endreTekst(g, L); $('status').textContent = '✏️ Endret'; }
+    tegnListe();
+  };
+  inp.onkeydown = e => { if (e.key === 'Enter') { e.preventDefault(); lagreEndring(false); } else if (e.key === 'Escape') lagreEndring(true); };
+  inp.onblur = () => lagreEndring(false);
 }
 function leggTilGjoremal(tekst, L = aktiv()) {
   const g = { tekst, ferdig:false, laget:(sist = Math.max(Date.now(), sist + 1)) };
@@ -727,6 +746,7 @@ const Sky = (() => {
   const trygt = async (f) => { if (!paa()) return; try { await f(); lagre(); } catch (e) { melding('⚠️ Fikk ikke lagret i Google: ' + e.message); } };
   const ny = (g, L) => trygt(async () => { if (!L.gId) await venterPaa(L); if (L.gId) await lastOpp(g, L); });
   const endre = (g, L) => trygt(() => g.gId && kall('PATCH', `/lists/${L.gId}/tasks/${g.gId}`, g.ferdig ? { status: 'completed' } : { status: 'needsAction', completed: null }));
+  const endreTekst = (g, L) => trygt(() => g.gId && L.gId && kall('PATCH', `/lists/${L.gId}/tasks/${g.gId}`, { title: g.tekst }));
   const slett = (g, L) => trygt(() => g.gId && L.gId && kall('DELETE', `/lists/${L.gId}/tasks/${g.gId}`));
   const fjernFerdige = (liste, L) => trygt(async () => { for (const g of liste) if (g.gId) await kall('DELETE', `/lists/${L.gId}/tasks/${g.gId}`); });
   const opprettes = new Map();
@@ -745,7 +765,7 @@ const Sky = (() => {
   $('synkNaa').onclick = () => synk();
   document.addEventListener('visibilitychange', () => { if (!document.hidden && paa()) synk(); });
   const nullstill = () => { aktivSky = false; };
-  return { synk, ny, endre, slett, fjernFerdige, nyListe, omdop, slettListe, oppdaterKnapp, nullstill };
+  return { synk, ny, endre, endreTekst, slett, fjernFerdige, nyListe, omdop, slettListe, oppdaterKnapp, nullstill };
 })();
 Sky.oppdaterKnapp();
 tegnListe();
